@@ -9,7 +9,7 @@ import { aReply, aTombstone, aQuack as quack } from "@/test/quackFixtures"
 import { QuackList } from "@/features/quack/components/QuackList"
 
 describe("QuackList", () => {
-  it("renders quacks with author info", () => {
+  it("renders quacks with their author", () => {
     render(<QuackList quacks={[quack()]} />)
 
     expect(screen.getByText("quack quack")).toBeInTheDocument()
