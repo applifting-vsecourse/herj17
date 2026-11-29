@@ -1,9 +1,10 @@
-import { useId, useState } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { MessageCircle } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 
 import type { Quack } from "@/features/quack/api/quackSchemas"
+import { LikeButton } from "@/features/quack/components/LikeButton"
 import { QuackItem } from "@/features/quack/components/QuackItem"
 import { ReplyForm } from "@/features/quack/components/ReplyForm"
 
@@ -15,6 +16,8 @@ type ReplyThreadProps = {
   isModerator?: boolean
   // shown open regardless of the toggle, e.g. while a search matches a reply
   isForcedOpen?: boolean
+  // shown before the toggle, e.g. the quack's like button
+  leading?: ReactNode
 }
 
 const toggleLabel = (count: number) =>
@@ -22,6 +25,7 @@ const toggleLabel = (count: number) =>
 
 // The replies under a quack, collapsed until asked for.
 export function ReplyThread({
+  leading,
   quack,
   viewerId,
   isModerator = false,
@@ -33,7 +37,8 @@ export function ReplyThread({
 
   return (
     <div className="flex flex-col gap-3">
-      <div>
+      <div className="flex items-center gap-1">
+        {leading}
         <Button
           variant="ghost"
           size="sm"
@@ -57,7 +62,13 @@ export function ReplyThread({
               quack={reply}
               isReply
               canDelete={isModerator || (viewerId !== undefined && reply.userId === viewerId)}
-            />
+            >
+              <LikeButton
+                quackId={reply.id}
+                likes={reply.likes}
+                likedByMe={reply.likedByMe}
+              />
+            </QuackItem>
           ))}
           {/* a tombstone can't be replied to */}
           {quack.deleted ? null : <ReplyForm quackId={quack.id} />}

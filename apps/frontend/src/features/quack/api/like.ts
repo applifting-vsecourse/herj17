@@ -1,4 +1,6 @@
-import type { LikeSummary } from "@/features/quack/api/quackSchemas"
+import { api } from "@/lib/api-client"
+
+import { likeSummarySchema, type LikeSummary } from "@/features/quack/api/quackSchemas"
 
 export type SetLikeInput = {
   quackId: string
@@ -6,7 +8,10 @@ export type SetLikeInput = {
   isLiked: boolean
 }
 
-export function setLike(input: SetLikeInput): Promise<LikeSummary> {
-  void input
-  return Promise.reject(new Error("not implemented"))
+// Both directions are idempotent on the server: liking twice counts once,
+// unliking without a like changes nothing.
+export async function setLike({ quackId, isLiked }: SetLikeInput): Promise<LikeSummary> {
+  const path = `quacks/${quackId}/like`
+  const json = await (isLiked ? api.put(path) : api.delete(path)).json()
+  return likeSummarySchema.parse(json)
 }
