@@ -132,4 +132,21 @@ describe("QuackList", () => {
     expect(screen.getByText("found me")).toBeInTheDocument()
     expect(screen.queryByText("hidden")).not.toBeInTheDocument()
   })
+
+  it("offers a Like button on quacks and replies, but not on a tombstone", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <QuackList
+          quacks={[
+            quack({ likes: 2, replies: [aReply({ likes: 1 })] }),
+            aTombstone({ id: "q2", replies: [aReply({ id: "r2" })] }),
+          ]}
+          expandedThreadIds={new Set(["q1", "q2"])}
+        />
+      </QueryClientProvider>,
+    )
+
+    // the quack, its reply, and the reply under the tombstone; not the tombstone
+    expect(screen.getAllByRole("button", { name: "Like" })).toHaveLength(3)
+  })
 })

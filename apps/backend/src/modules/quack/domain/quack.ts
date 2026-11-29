@@ -1,3 +1,4 @@
+import { LikeSummary } from '@/modules/quack/domain/like';
 import { Poll } from '@/modules/quack/domain/poll';
 
 export type QuackAuthor = {
@@ -24,7 +25,7 @@ export type Quack = {
   poll?: Poll;
   // live replies, oldest first; loaded for top-level quacks in the feed
   replies?: Quack[];
-};
+} & LikeSummary;
 
 export class QuackNotFoundError extends Error {
   constructor(quackId: string) {

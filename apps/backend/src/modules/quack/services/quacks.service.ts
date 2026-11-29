@@ -1,3 +1,4 @@
+import { LikeSummary } from '@/modules/quack/domain/like';
 import {
   Poll,
   PollNotFoundError,
@@ -67,6 +68,18 @@ export class QuacksService {
     });
     // deleted by a concurrent request in the meantime
     if (!deleted) throw new QuackNotFoundError(quackId);
+  }
+
+  async likeQuack(user: Identity, quackId: string): Promise<LikeSummary> {
+    void user;
+    void quackId;
+    throw new Error('not implemented');
+  }
+
+  async unlikeQuack(user: Identity, quackId: string): Promise<LikeSummary> {
+    void user;
+    void quackId;
+    throw new Error('not implemented');
   }
 
   async vote(user: Identity, quackId: string, optionId: string): Promise<Poll> {

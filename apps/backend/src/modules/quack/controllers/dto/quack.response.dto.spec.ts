@@ -10,6 +10,8 @@ const aQuack = (overrides: Partial<Quack> = {}): Quack => ({
   createdAt: new Date('2026-01-01T12:00:00Z'),
   updatedAt: new Date('2026-01-01T12:00:00Z'),
   user: author,
+  likes: 0,
+  likedByMe: false,
   ...overrides,
 });
 
@@ -25,6 +27,14 @@ describe('QuackResponseDto', () => {
       user: author,
       replies: [{ id: 'r1', deleted: false, text: 'hi', replies: [] }],
     });
+  });
+
+  it("sends a quack's likes as the viewer sees them", () => {
+    const dto = QuackResponseDto.fromDomain(
+      aQuack({ likes: 2, likedByMe: true, replies: [] }),
+    );
+
+    expect(dto).toMatchObject({ likes: 2, likedByMe: true });
   });
 
   it('sends a tombstone without its content or author', () => {

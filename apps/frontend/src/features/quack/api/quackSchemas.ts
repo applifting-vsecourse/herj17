@@ -37,6 +37,9 @@ const liveFields = {
   createdAt: z.coerce.date(),
   user: quackUserSchema,
   poll: pollSchema.optional(),
+  // computed from like rows on the server (docs/adr/0002-likes.md)
+  likes: z.number(),
+  likedByMe: z.boolean(),
 }
 
 // A reply never has replies of its own (one level deep), and the API only
@@ -61,6 +64,9 @@ export const quackSchema = z.discriminatedUnion("deleted", [liveQuackSchema, tom
 
 export const quacksSchema = z.array(quackSchema)
 
+export const likeSummarySchema = z.object({ likes: z.number(), likedByMe: z.boolean() })
+
+export type LikeSummary = z.infer<typeof likeSummarySchema>
 export type Reply = z.infer<typeof replySchema>
 export type LiveQuack = z.infer<typeof liveQuackSchema>
 export type Tombstone = z.infer<typeof tombstoneSchema>

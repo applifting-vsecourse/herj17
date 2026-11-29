@@ -4,6 +4,7 @@ import {
   Quack as PrismaQuack,
   User as PrismaUser,
 } from '@/generated/prisma/client';
+import { LikeSummary } from '@/modules/quack/domain/like';
 import { Poll } from '@/modules/quack/domain/poll';
 import { Quack, QuackMood } from '@/modules/quack/domain/quack';
 import { Injectable } from '@nestjs/common';
@@ -71,6 +72,9 @@ const mapPrismaQuackToDomain = (quack: PrismaQuackWithRelations): Quack => ({
     : undefined,
   poll: quack.poll ? mapPrismaPollToDomain(quack.poll) : undefined,
   replies: quack.replies?.map(mapPrismaQuackToDomain),
+  // TODO(likes): not implemented yet
+  likes: 0,
+  likedByMe: false,
 });
 
 // Live replies only, oldest first: a deleted reply leaves the thread.
@@ -179,6 +183,22 @@ export class QuackRepository {
       await tx.poll.deleteMany({ where: { quackId: quack.id } });
       return true;
     });
+  }
+
+  // Records a like by this user (once, however often it is called) and
+  // returns the quack's like summary as this user sees it.
+  async like(like: { quackId: string; userId: string }): Promise<LikeSummary> {
+    void like;
+    throw new Error('not implemented');
+  }
+
+  // Removes this user's like if there is one, and returns the like summary.
+  async unlike(like: {
+    quackId: string;
+    userId: string;
+  }): Promise<LikeSummary> {
+    void like;
+    throw new Error('not implemented');
   }
 
   async getPollOptionIds(
