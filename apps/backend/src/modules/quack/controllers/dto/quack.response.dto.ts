@@ -17,25 +17,63 @@ export class QuackResponseDto {
   @ApiProperty()
   id!: string;
 
-  @ApiProperty()
-  text!: string;
+  @ApiProperty({
+    description:
+      'A deleted quack that still has replies (a tombstone): no text, author, mood or poll',
+  })
+  deleted!: boolean;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'null when deleted',
+  })
+  text!: string | null;
 
   @ApiPropertyOptional({ enum: ['happy', 'sad', 'angry', 'silly'] })
   mood?: QuackMood;
 
-  @ApiProperty()
-  userId!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'null when deleted',
+  })
+  userId!: string | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt!: Date;
 
-  @ApiProperty({ type: QuackUserDto })
-  user!: QuackUserDto;
+  @ApiProperty({
+    type: QuackUserDto,
+    nullable: true,
+    description: 'null when deleted',
+  })
+  user!: QuackUserDto | null;
 
   @ApiPropertyOptional({ type: PollResponseDto })
   poll?: PollResponseDto;
 
+  @ApiProperty({
+    type: () => [QuackResponseDto],
+    description: 'Replies, oldest first; always empty on a reply',
+  })
+  replies!: QuackResponseDto[];
+
   static fromDomain(quack: Quack): QuackResponseDto {
+    const replies = (quack.replies ?? []).map(QuackResponseDto.fromDomain);
+    // A tombstone is built from scratch, never from the quack's fields, so
+    // nothing it said or who said it can leak (docs/adr/0001).
+    if (quack.deletedAt) {
+      return {
+        id: quack.id,
+        deleted: true,
+        text: null,
+        user: null,
+        userId: null,
+        createdAt: quack.createdAt,
+        replies,
+      };
+    }
     if (!quack.user) {
       throw new Error(
         `QuackResponseDto.fromDomain expected quack.user to be loaded for quack ${quack.id}`,
@@ -43,6 +81,7 @@ export class QuackResponseDto {
     }
     return {
       id: quack.id,
+      deleted: false,
       text: quack.text,
       mood: quack.mood,
       userId: quack.userId,
@@ -53,6 +92,7 @@ export class QuackResponseDto {
         username: quack.user.username,
       },
       poll: quack.poll ? PollResponseDto.fromDomain(quack.poll) : undefined,
+      replies,
     };
   }
 }

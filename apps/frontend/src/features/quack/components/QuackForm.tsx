@@ -16,11 +16,10 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { MOOD_EMOJI } from "@/lib/moods"
 import { cn } from "@/lib/utils"
 
 import { quackMoodSchema, type QuackMood } from "@/features/quack/api/quackSchemas"
+import { MoodPicker } from "@/features/quack/components/MoodPicker"
 import { useAddQuack } from "@/features/quack/hooks/useAddQuack"
 
 // Mirrors the server-side DTO (MaxLength(280)) so the user is told before
@@ -215,25 +214,11 @@ export function QuackForm({ className, defaultMood, ref }: QuackFormProps) {
               render={({ field }) => (
                 <FormItem>
                   <FormControl>
-                    <ToggleGroup
-                      type="single"
-                      value={field.value ?? ""}
-                      onValueChange={(val) => field.onChange(val === "" ? undefined : val)}
-                      disabled={addQuack.isPending}
-                    >
-                      {(Object.entries(MOOD_EMOJI) as [QuackMood, string][]).map(
-                        ([mood, emoji]) => (
-                          <ToggleGroupItem
-                            key={mood}
-                            value={mood}
-                            aria-label={mood}
-                            className="text-base"
-                          >
-                            {emoji}
-                          </ToggleGroupItem>
-                        ),
-                      )}
-                    </ToggleGroup>
+                    <MoodPicker
+                      value={field.value}
+                      onChange={field.onChange}
+                      isDisabled={addQuack.isPending}
+                    />
                   </FormControl>
                 </FormItem>
               )}

@@ -38,6 +38,10 @@ After finishing a story implementation, always run `pnpm check-all`. Fix every e
 
 Never ignore `pnpm check-all` failures on any files, even if you did not create them.
 
+### Check the ADRs first
+
+Before changing the data model or the app's structure, read [`docs/adr/README.md`](docs/adr/README.md).
+
 ### Invariants live in the database
 
 A rule like "one vote per person" or "a vote belongs to an option of the same poll" is a constraint in `schema.prisma` (primary/unique key, composite foreign key), not just an `if` in the service. The service may pre-check to return a readable 400/409, but the constraint is what keeps the data right when two requests race. Counts are computed from rows (`_count`), never stored and incremented.

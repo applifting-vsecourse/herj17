@@ -1,20 +1,26 @@
+import type { ReactNode } from "react"
+
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { formatDate } from "@/lib/date"
 import { MOOD_EMOJI } from "@/lib/moods"
 
-import type { Quack } from "@/features/quack/api/quackSchemas"
+import type { LiveQuack, Reply } from "@/features/quack/api/quackSchemas"
 import { DeleteQuackButton } from "@/features/quack/components/DeleteQuackButton"
 import { QuackPoll } from "@/features/quack/components/QuackPoll"
 import { UsersName } from "@/features/quack/components/UsersName"
 import { UsersUserName } from "@/features/quack/components/UsersUserName"
 
 type QuackItemProps = {
-  quack: Quack
+  quack: LiveQuack | Reply
   // the author, or an admin; the server enforces it regardless
   canDelete?: boolean
+  // a reply in a thread: a smaller avatar, no hairline below
+  isReply?: boolean
+  // the reply thread, under the text
+  children?: ReactNode
 }
 
-export function QuackItem({ quack, canDelete }: QuackItemProps) {
+export function QuackItem({ quack, canDelete, isReply = false, children }: QuackItemProps) {
   const { name, username } = quack.user
 
   const initials = name
@@ -25,8 +31,14 @@ export function QuackItem({ quack, canDelete }: QuackItemProps) {
     .toUpperCase()
 
   return (
-    <article className="flex w-full gap-4 border-b border-border pt-2 pb-4 last:border-b-0">
-      <Avatar className="size-12">
+    <article
+      className={
+        isReply
+          ? "flex w-full gap-3"
+          : "flex w-full gap-4 border-b border-border pt-2 pb-4 last:border-b-0"
+      }
+    >
+      <Avatar className={isReply ? "size-8" : "size-12"}>
         <AvatarFallback>{initials}</AvatarFallback>
       </Avatar>
 
@@ -53,7 +65,24 @@ export function QuackItem({ quack, canDelete }: QuackItemProps) {
             />
           </div>
         ) : null}
+        {children ? <div className="mt-1">{children}</div> : null}
       </div>
+    </article>
+  )
+}
+
+type TombstoneItemProps = {
+  // the reply thread, which is why the tombstone is still in the feed
+  children?: ReactNode
+}
+
+// A deleted quack that still has replies: no author, time or content
+// (docs/adr/0001-deleted-quacks-leave-a-tombstone.md).
+export function TombstoneItem({ children }: TombstoneItemProps) {
+  return (
+    <article className="flex w-full flex-col gap-1 border-b border-border pt-2 pb-4 last:border-b-0">
+      <p className="text-sm text-muted-foreground italic">This quack was deleted.</p>
+      {children}
     </article>
   )
 }

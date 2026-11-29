@@ -33,15 +33,25 @@ enum QuackMood {
 
 model Quack {
   id        String     @id @default(cuid())
-  text      String     @db.Text
+  // null once the quack is deleted: the row (tombstone) stays, its content doesn't.
+  // The migration adds CHECK quack_deleted_has_no_content to guarantee it.
+  text      String?    @db.Text
   mood      QuackMood?
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId    String
+  // set on a reply: the quack it answers. NoAction: the app never hard-deletes
+  // a quack, and a reply must never be deleted or orphaned along with its parent.
+  parent    Quack?     @relation("QuackReplies", fields: [parentId], references: [id], onDelete: NoAction)
+  parentId  String?
+  replies   Quack[]    @relation("QuackReplies")
   poll      Poll?
+  // set when deleted; see docs/adr/0001-deleted-quacks-leave-a-tombstone.md
+  deletedAt DateTime?
   createdAt DateTime   @default(now())
   updatedAt DateTime   @default(now()) @updatedAt
 
   @@index([userId])
+  @@index([parentId])
   @@map("quack")
 }
 

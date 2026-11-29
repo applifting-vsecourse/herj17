@@ -203,6 +203,21 @@ Please stop tagging me.`,
     });
   }
 
+  console.log('Creating example replies');
+
+  const lunchReplies: [User, number, string][] = [
+    [caffeinatedDuck, 40, 'The bakery, obviously. They have the good crumbs.'],
+    [deepDuckThoughts, 30, 'Picnic. The pond is the whole point of us.'],
+  ];
+  for (const [author, minutesAgo, text] of lunchReplies) {
+    await createQuack(prisma, {
+      text,
+      userId: author.id,
+      parentId: lunchPoll.id,
+      createdAt: new Date(now - minutesAgo * MINUTE_IN_MS),
+    });
+  }
+
   for (const { author, minutesAgo, text } of exampleQuacks) {
     await createQuack(prisma, {
       text,

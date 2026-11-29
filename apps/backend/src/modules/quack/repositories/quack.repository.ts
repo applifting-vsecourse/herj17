@@ -47,15 +47,21 @@ const mapPrismaPollToDomain = (poll: PrismaPoll): Poll => {
   };
 };
 
-const mapPrismaQuackToDomain = (
-  quack: PrismaQuack & { user?: PrismaUser; poll?: PrismaPoll | null },
-): Quack => ({
+type PrismaQuackWithRelations = PrismaQuack & {
+  user?: PrismaUser;
+  poll?: PrismaPoll | null;
+  replies?: (PrismaQuack & { user?: PrismaUser })[];
+};
+
+const mapPrismaQuackToDomain = (quack: PrismaQuackWithRelations): Quack => ({
   id: quack.id,
   text: quack.text,
   mood: quack.mood ?? undefined,
   userId: quack.userId,
+  parentId: quack.parentId ?? undefined,
   createdAt: quack.createdAt,
   updatedAt: quack.updatedAt,
+  deletedAt: quack.deletedAt ?? undefined,
   user: quack.user
     ? {
         id: quack.user.id,
@@ -64,7 +70,15 @@ const mapPrismaQuackToDomain = (
       }
     : undefined,
   poll: quack.poll ? mapPrismaPollToDomain(quack.poll) : undefined,
+  replies: quack.replies?.map(mapPrismaQuackToDomain),
 });
+
+// Live replies only, oldest first: a deleted reply leaves the thread.
+const liveRepliesInclude = {
+  where: { deletedAt: null },
+  orderBy: { createdAt: 'asc' },
+  include: { user: true },
+} satisfies Prisma.Quack$repliesArgs;
 
 /**
  * If you decide to choose a different ORM or database, you should only need to change the repository files methods implementation.
@@ -76,7 +90,17 @@ export class QuackRepository {
 
   async getQuacks(viewerId: string): Promise<Quack[]> {
     const quacks = await this.prisma.quack.findMany({
-      include: { user: true, poll: { include: pollInclude(viewerId) } },
+      // Top-level quacks only; replies come nested under their parent. A
+      // tombstone stays in the feed only while it has live replies to hold.
+      where: {
+        parentId: null,
+        OR: [{ deletedAt: null }, { replies: { some: { deletedAt: null } } }],
+      },
+      include: {
+        user: true,
+        poll: { include: pollInclude(viewerId) },
+        replies: liveRepliesInclude,
+      },
       orderBy: { createdAt: 'desc' },
     });
     return quacks.map(mapPrismaQuackToDomain);
@@ -87,6 +111,8 @@ export class QuackRepository {
     mood?: QuackMood;
     pollOptions?: string[];
     userId: string;
+    // set to make it a reply
+    parentId?: string;
   }): Promise<Quack> {
     const { pollOptions } = createQuackData;
     const quack = await this.prisma.quack.create({
@@ -94,6 +120,9 @@ export class QuackRepository {
         text: createQuackData.text,
         mood: createQuackData.mood,
         user: { connect: { id: createQuackData.userId } },
+        parent: createQuackData.parentId
+          ? { connect: { id: createQuackData.parentId } }
+          : undefined,
         poll: pollOptions
           ? {
               create: {
@@ -110,27 +139,46 @@ export class QuackRepository {
       include: {
         user: true,
         poll: { include: pollInclude(createQuackData.userId) },
+        replies: liveRepliesInclude,
       },
     });
     return mapPrismaQuackToDomain(quack);
   }
 
+  // null for a quack that doesn't exist or is already deleted
   async getQuackAuthorId(quackId: string): Promise<string | null> {
     const quack = await this.prisma.quack.findUnique({
-      where: { id: quackId },
+      where: { id: quackId, deletedAt: null },
       select: { userId: true },
     });
     return quack?.userId ?? null;
   }
 
-  // The author is part of the WHERE, so only the quack whose author the service
-  // checked is ever touched, however requests race.
-  // Returns false when nothing matched.
-  async deleteQuack(quack: { id: string; userId: string }): Promise<boolean> {
-    const { count } = await this.prisma.quack.deleteMany({
-      where: { id: quack.id, userId: quack.userId },
+  // What a reply would hang under; null when missing or deleted.
+  async getReplyTarget(
+    quackId: string,
+  ): Promise<{ parentId: string | null } | null> {
+    return this.prisma.quack.findUnique({
+      where: { id: quackId, deletedAt: null },
+      select: { parentId: true },
     });
-    return count > 0;
+  }
+
+  // Deleting leaves a tombstone (docs/adr/0001): the row stays so replies keep
+  // their parent, its content goes. The author and "not deleted yet" are part
+  // of the WHERE, so only the quack the service checked is touched, and a
+  // concurrent second delete matches nothing. Returns false when nothing matched.
+  async deleteQuack(quack: { id: string; userId: string }): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.quack.updateMany({
+        where: { id: quack.id, userId: quack.userId, deletedAt: null },
+        data: { text: null, mood: null, deletedAt: new Date() },
+      });
+      if (count === 0) return false;
+      // the poll is content too; its options and votes cascade after it
+      await tx.poll.deleteMany({ where: { quackId: quack.id } });
+      return true;
+    });
   }
 
   async getPollOptionIds(

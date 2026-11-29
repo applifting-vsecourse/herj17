@@ -6,6 +6,7 @@ import {
   PollOptionNotFoundError,
 } from '@/modules/quack/domain/poll';
 import {
+  CannotReplyToReplyError,
   Quack,
   QuackNotFoundError,
   QuackNotOwnedError,
@@ -175,6 +176,52 @@ describe('QuacksService', () => {
       await expect(service.deleteQuack(user, 'q1')).rejects.toBeInstanceOf(
         QuackNotFoundError,
       );
+    });
+  });
+
+  describe('replyToQuack', () => {
+    it('replies to a top-level quack as the signed-in user', async () => {
+      const reply = aQuack({ id: 'r1', text: 'hi', parentId: 'q1' });
+      const repository = mock<QuackRepository>();
+      repository.getReplyTarget.mockResolvedValue({ parentId: null });
+      repository.createQuack.mockResolvedValue(reply);
+
+      const service = new QuacksService(repository);
+
+      await expect(
+        service.replyToQuack(user, 'q1', { text: 'hi' }),
+      ).resolves.toEqual(reply);
+      expect(repository.getReplyTarget).toHaveBeenCalledWith('q1');
+      // the author comes from the session, the parent from the URL
+      expect(repository.createQuack).toHaveBeenCalledWith({
+        text: 'hi',
+        userId: 'u1',
+        parentId: 'q1',
+      });
+    });
+
+    it('refuses to reply to a reply', async () => {
+      const repository = mock<QuackRepository>();
+      repository.getReplyTarget.mockResolvedValue({ parentId: 'q0' });
+
+      const service = new QuacksService(repository);
+
+      await expect(
+        service.replyToQuack(user, 'r1', { text: 'hi' }),
+      ).rejects.toBeInstanceOf(CannotReplyToReplyError);
+      expect(repository.createQuack).not.toHaveBeenCalled();
+    });
+
+    it('refuses to reply to a missing or deleted quack', async () => {
+      const repository = mock<QuackRepository>();
+      repository.getReplyTarget.mockResolvedValue(null);
+
+      const service = new QuacksService(repository);
+
+      await expect(
+        service.replyToQuack(user, 'q1', { text: 'hi' }),
+      ).rejects.toBeInstanceOf(QuackNotFoundError);
+      expect(repository.createQuack).not.toHaveBeenCalled();
     });
   });
 

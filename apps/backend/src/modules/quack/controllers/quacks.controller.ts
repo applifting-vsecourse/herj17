@@ -3,6 +3,7 @@ import {
   PollOptionNotFoundError,
 } from '@/modules/quack/domain/poll';
 import {
+  CannotReplyToReplyError,
   QuackNotFoundError,
   QuackNotOwnedError,
 } from '@/modules/quack/domain/quack';
@@ -34,6 +35,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { CreateQuackDto } from './dto/create-quack.dto';
+import { CreateReplyDto } from './dto/create-reply.dto';
 import { PollResponseDto } from './dto/poll.response.dto';
 import { QuackResponseDto } from './dto/quack.response.dto';
 import { VoteDto } from './dto/vote.dto';
@@ -78,10 +80,45 @@ export class QuacksController {
     return QuackResponseDto.fromDomain(quack);
   }
 
+  @Post(':quackId/replies')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Reply to a quack (replies go one level deep)' })
+  @ApiResponse({ status: 201, type: QuackResponseDto })
+  @ApiResponse({ status: 400, description: 'The quack is itself a reply' })
+  @ApiResponse({ status: 401, description: 'Not signed in' })
+  @ApiResponse({
+    status: 404,
+    description: 'Quack does not exist or was deleted',
+  })
+  async reply(
+    @User() user: Identity,
+    @Param('quackId') quackId: string,
+    @Body() body: CreateReplyDto,
+  ): Promise<QuackResponseDto> {
+    try {
+      const reply = await this.quacksService.replyToQuack(user, quackId, {
+        text: body.text,
+        mood: body.mood,
+      });
+      return QuackResponseDto.fromDomain(reply);
+    } catch (error) {
+      if (error instanceof QuackNotFoundError) {
+        throw new NotFoundException('This quack no longer exists');
+      }
+      if (error instanceof CannotReplyToReplyError) {
+        throw new BadRequestException(
+          'You can only reply to a quack, not to a reply',
+        );
+      }
+      throw error;
+    }
+  }
+
   @Delete(':quackId')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
-    summary: 'Delete a quack: your own, or any quack as an admin',
+    summary:
+      'Delete a quack or reply: your own, or any as an admin. Leaves a tombstone while it has replies',
   })
   @ApiResponse({ status: 204, description: 'Deleted' })
   @ApiResponse({ status: 401, description: 'Not signed in' })

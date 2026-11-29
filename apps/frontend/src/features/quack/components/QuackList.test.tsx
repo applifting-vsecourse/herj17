@@ -4,17 +4,9 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import type { Quack } from "@/features/quack/api/quackSchemas"
-import { QuackList } from "@/features/quack/components/QuackList"
+import { aReply, aTombstone, aQuack as quack } from "@/test/quackFixtures"
 
-const quack = (overrides: Partial<Quack> = {}): Quack => ({
-  id: "q1",
-  text: "quack quack",
-  userId: "u1",
-  createdAt: new Date("2026-01-01T12:00:00Z"),
-  user: { id: "u1", name: "Caffeinated Duck", username: "CaffeinatedDuck" },
-  ...overrides,
-})
+import { QuackList } from "@/features/quack/components/QuackList"
 
 describe("QuackList", () => {
   it("renders quacks with author info", () => {
@@ -106,5 +98,38 @@ describe("QuackList", () => {
     )
 
     expect(screen.getByText("No quacks match your search.")).toBeInTheDocument()
+  })
+
+  it("shows a deleted quack as a tombstone, without its author or a Delete action", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <QuackList
+          isModerator
+          quacks={[aTombstone()]}
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(screen.getByText("This quack was deleted.")).toBeInTheDocument()
+    expect(screen.queryByText("Caffeinated Duck")).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Delete quack" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "1 reply" })).toBeInTheDocument()
+  })
+
+  it("expands the threads it is told to", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <QuackList
+          quacks={[
+            quack({ replies: [aReply({ text: "found me" })] }),
+            quack({ id: "q2", replies: [aReply({ id: "r2", text: "hidden" })] }),
+          ]}
+          expandedThreadIds={new Set(["q1"])}
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(screen.getByText("found me")).toBeInTheDocument()
+    expect(screen.queryByText("hidden")).not.toBeInTheDocument()
   })
 })
