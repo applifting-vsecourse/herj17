@@ -28,16 +28,41 @@ export const pollSchema = z.object({
 
 export type Poll = z.infer<typeof pollSchema>
 
-export const quackSchema = z.object({
+const liveFields = {
   id: z.string(),
+  deleted: z.literal(false),
   text: z.string(),
   mood: quackMoodSchema.optional(),
   userId: z.string(),
   createdAt: z.coerce.date(),
   user: quackUserSchema,
   poll: pollSchema.optional(),
+}
+
+// A reply never has replies of its own (one level deep), and the API only
+// sends live ones: a deleted reply leaves the thread.
+export const replySchema = z.object(liveFields)
+
+export const liveQuackSchema = z.object({ ...liveFields, replies: z.array(replySchema) })
+
+// A deleted quack that still has replies. The server never sends what it said
+// or who said it (docs/adr/0001-deleted-quacks-leave-a-tombstone.md).
+export const tombstoneSchema = z.object({
+  id: z.string(),
+  deleted: z.literal(true),
+  text: z.null(),
+  user: z.null(),
+  userId: z.null(),
+  createdAt: z.coerce.date(),
+  replies: z.array(replySchema),
 })
+
+export const quackSchema = z.discriminatedUnion("deleted", [liveQuackSchema, tombstoneSchema])
 
 export const quacksSchema = z.array(quackSchema)
 
+export type Reply = z.infer<typeof replySchema>
+export type LiveQuack = z.infer<typeof liveQuackSchema>
+export type Tombstone = z.infer<typeof tombstoneSchema>
+// an item of the feed
 export type Quack = z.infer<typeof quackSchema>

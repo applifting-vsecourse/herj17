@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { quackKeys } from "@/features/quack/api/quackKeys"
-import type { Poll, Quack } from "@/features/quack/api/quackSchemas"
+import type { LiveQuack, Poll } from "@/features/quack/api/quackSchemas"
 import { vote } from "@/features/quack/api/vote"
 import { QuackPoll } from "@/features/quack/components/QuackPoll"
 
@@ -20,20 +20,22 @@ const poll = (overrides: Partial<Poll> = {}): Poll => ({
   ...overrides,
 })
 
-const quackWith = (initial: Poll): Quack => ({
+const quackWith = (initial: Poll): LiveQuack => ({
   id: "q1",
+  deleted: false,
   text: "Lunch?",
   userId: "u1",
   createdAt: new Date("2026-01-01T12:00:00Z"),
   user: { id: "u1", name: "Caffeinated Duck", username: "CaffeinatedDuck" },
   poll: initial,
+  replies: [],
 })
 
 // Reads the poll from the feed cache, the way QuackItem gets it.
 function PollFromFeed() {
   const { data } = useQuery({
     queryKey: quackKeys.lists(),
-    queryFn: () => new Promise<Quack[]>(() => undefined),
+    queryFn: () => new Promise<LiveQuack[]>(() => undefined),
     staleTime: Infinity,
   })
   const quack = data?.[0]

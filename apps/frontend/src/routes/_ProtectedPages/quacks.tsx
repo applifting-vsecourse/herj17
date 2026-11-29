@@ -11,6 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 import { useSession } from "@/features/auth/hooks/useSession"
 import { profileQueryOptions } from "@/features/profile/api/profileQueryOptions"
+import { matchesSearch } from "@/features/quack/api/matchesSearch"
+import type { Quack } from "@/features/quack/api/quackSchemas"
 import { quacksQueryOptions } from "@/features/quack/api/quacksQueryOptions"
 import { QuackForm, type QuackFormHandle } from "@/features/quack/components/QuackForm"
 import { QuackList } from "@/features/quack/components/QuackList"
@@ -43,11 +45,16 @@ function QuacksPage() {
   const feedQuacks =
     feed === "mine" ? allQuacks.filter((quack) => quack.userId === viewer?.id) : allQuacks
   const needle = search.trim().toLowerCase()
-  const visibleQuacks = needle
-    ? feedQuacks.filter(
-        (q) => q.text.toLowerCase().includes(needle) || q.user.name.toLowerCase().includes(needle),
-      )
-    : feedQuacks
+  // search covers replies too; a quack found through a reply shows its thread open
+  const visibleQuacks: Quack[] = []
+  const expandedThreadIds = new Set<string>()
+  for (const quack of feedQuacks) {
+    const { isMatch, isViaReply } = needle
+      ? matchesSearch(quack, needle)
+      : { isMatch: true, isViaReply: false }
+    if (isMatch) visibleQuacks.push(quack)
+    if (isViaReply) expandedThreadIds.add(quack.id)
+  }
 
   const isFeedReady = !quacksQuery.isLoading && !quacksQuery.error
 
@@ -60,6 +67,7 @@ function QuacksPage() {
       onReload={() => void quacksQuery.refetch()}
       viewerId={viewer?.id}
       isModerator={viewer?.role === "admin"}
+      expandedThreadIds={expandedThreadIds}
       emptyState={
         feed === "mine" ? (
           <div className="flex flex-col items-center gap-3 py-8 text-center">

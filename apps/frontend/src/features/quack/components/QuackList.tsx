@@ -5,7 +5,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 
 import type { Quack } from "@/features/quack/api/quackSchemas"
-import { QuackItem } from "@/features/quack/components/QuackItem"
+import { QuackItem, TombstoneItem } from "@/features/quack/components/QuackItem"
+import { ReplyThread } from "@/features/quack/components/ReplyThread"
 
 type QuackListProps = {
   quacks: Quack[]
@@ -19,6 +20,8 @@ type QuackListProps = {
   isModerator?: boolean
   // replaces the default empty message when nothing is filtered out
   emptyState?: ReactNode
+  // quacks whose reply thread is shown open, e.g. because a reply matched the search
+  expandedThreadIds?: ReadonlySet<string>
 }
 
 export function QuackList({
@@ -30,6 +33,7 @@ export function QuackList({
   viewerId,
   isModerator = false,
   emptyState,
+  expandedThreadIds,
 }: QuackListProps) {
   return (
     <div className="flex flex-col">
@@ -75,13 +79,27 @@ export function QuackList({
         )
       ) : null}
 
-      {quacks.map((quack) => (
-        <QuackItem
-          key={quack.id}
-          quack={quack}
-          canDelete={isModerator || (viewerId !== undefined && quack.userId === viewerId)}
-        />
-      ))}
+      {quacks.map((quack) => {
+        const thread = (
+          <ReplyThread
+            quack={quack}
+            viewerId={viewerId}
+            isModerator={isModerator}
+            isForcedOpen={expandedThreadIds?.has(quack.id)}
+          />
+        )
+        return quack.deleted ? (
+          <TombstoneItem key={quack.id}>{thread}</TombstoneItem>
+        ) : (
+          <QuackItem
+            key={quack.id}
+            quack={quack}
+            canDelete={isModerator || (viewerId !== undefined && quack.userId === viewerId)}
+          >
+            {thread}
+          </QuackItem>
+        )
+      })}
     </div>
   )
 }

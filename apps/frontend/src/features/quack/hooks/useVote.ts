@@ -7,7 +7,9 @@ import { vote } from "@/features/quack/api/vote"
 
 const setPoll = (quacks: Quack[] | undefined, quackId: string, update: (poll: Poll) => Poll) =>
   quacks?.map((quack) =>
-    quack.id === quackId && quack.poll ? { ...quack, poll: update(quack.poll) } : quack,
+    !quack.deleted && quack.id === quackId && quack.poll
+      ? { ...quack, poll: update(quack.poll) }
+      : quack,
   )
 
 // Optimistic: the vote shows in the feed at once and is rolled back if the
@@ -27,9 +29,11 @@ export function useVote(quackId: string) {
       // an in-flight refetch would land after this and wipe out the vote
       await queryClient.cancelQueries({ queryKey: quackKeys.lists() })
 
-      const previousPoll = queryClient
+      const previousQuack = queryClient
         .getQueryData<Quack[]>(quackKeys.lists())
-        ?.find((quack) => quack.id === quackId)?.poll
+        ?.find((quack) => quack.id === quackId)
+      // a tombstone has no poll
+      const previousPoll = previousQuack?.deleted ? undefined : previousQuack?.poll
 
       queryClient.setQueryData<Quack[]>(quackKeys.lists(), (quacks) =>
         setPoll(quacks, quackId, (poll) => applyVote(poll, optionId)),

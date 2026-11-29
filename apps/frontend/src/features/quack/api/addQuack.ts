@@ -1,6 +1,6 @@
 import { api } from "@/lib/api-client"
 
-import { quackSchema, type Quack, type QuackMood } from "@/features/quack/api/quackSchemas"
+import { liveQuackSchema, type LiveQuack, type QuackMood } from "@/features/quack/api/quackSchemas"
 
 export type AddQuackInput = {
   text: string
@@ -9,7 +9,7 @@ export type AddQuackInput = {
   poll?: { options: string[] }
 }
 
-export async function addQuack(input: AddQuackInput): Promise<Quack> {
+export async function addQuack(input: AddQuackInput): Promise<LiveQuack> {
   const json = await api.post("quacks", { json: input }).json()
-  return quackSchema.parse(json)
+  return liveQuackSchema.parse(json)
 }

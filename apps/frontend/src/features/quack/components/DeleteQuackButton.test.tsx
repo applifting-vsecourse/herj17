@@ -5,17 +5,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { deleteQuack } from "@/features/quack/api/deleteQuack"
 import { quackKeys } from "@/features/quack/api/quackKeys"
-import type { Quack } from "@/features/quack/api/quackSchemas"
+import type { LiveQuack } from "@/features/quack/api/quackSchemas"
 import { DeleteQuackButton } from "@/features/quack/components/DeleteQuackButton"
 
 vi.mock("@/features/quack/api/deleteQuack", () => ({ deleteQuack: vi.fn() }))
 
-const quack: Quack = {
+const quack: LiveQuack = {
   id: "q1",
+  deleted: false,
   text: "quack quack",
   userId: "u1",
   createdAt: new Date("2026-01-01T12:00:00Z"),
   user: { id: "u1", name: "Caffeinated Duck", username: "CaffeinatedDuck" },
+  replies: [],
 }
 
 const renderButton = () => {
