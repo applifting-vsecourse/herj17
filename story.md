@@ -12,7 +12,7 @@
 
 ### Replying
 
-1. Every quack in the feed has a **Reply** action. Replying needs only text (1–280 characters, not just whitespace) and optionally a mood, like a quack. A reply has no poll.
+1. Every quack in the feed has a **Reply** action. Replying needs only text (1–280 characters, validated exactly like a quack) and optionally a mood, like a quack. A reply has no poll.
 2. `POST /api/quacks/:quackId/replies` with `{ text, mood? }` answers **201** with the reply. The author is taken from the session.
 3. Replying to a reply answers **400** "You can only reply to a quack, not to a reply". Replies go one level deep.
 4. Replying to a quack that doesn't exist or was deleted answers **404**.
