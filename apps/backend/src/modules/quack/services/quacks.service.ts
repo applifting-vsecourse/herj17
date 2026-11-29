@@ -4,6 +4,7 @@ import {
   PollOptionNotFoundError,
 } from '@/modules/quack/domain/poll';
 import {
+  CannotReplyToReplyError,
   Quack,
   QuackMood,
   QuackNotFoundError,
@@ -32,6 +33,24 @@ export class QuacksService {
       pollOptions: quackData.pollOptions,
       // the author is taken from the session, never from the request body
       userId: user.id,
+    });
+  }
+
+  async replyToQuack(
+    user: Identity,
+    quackId: string,
+    replyData: { text: string; mood?: QuackMood },
+  ): Promise<Quack> {
+    const target = await this.quackRepository.getReplyTarget(quackId);
+    // missing and deleted look the same: a tombstone can't be replied to
+    if (!target) throw new QuackNotFoundError(quackId);
+    // one level of replies; lifting this is a code change, not a migration
+    if (target.parentId !== null) throw new CannotReplyToReplyError(quackId);
+    return this.quackRepository.createQuack({
+      ...replyData,
+      // the author is taken from the session, the parent from the URL
+      userId: user.id,
+      parentId: quackId,
     });
   }
 

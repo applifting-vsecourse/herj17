@@ -9,13 +9,15 @@ type CreateQuackParams = {
   createdAt?: Date;
   // turns the quack into a poll; the text is the question
   pollOptions?: string[];
+  // makes it a reply to that quack
+  parentId?: string;
 };
 
 export async function createQuack(
   prisma: PrismaService,
   params: CreateQuackParams,
 ): Promise<Quack> {
-  const { text, userId, createdAt, pollOptions } = params;
+  const { text, userId, createdAt, pollOptions, parentId } = params;
 
   const quack = await prisma.quack.create({
     data: {
@@ -26,6 +28,7 @@ export async function createQuack(
           id: userId,
         },
       },
+      parent: parentId ? { connect: { id: parentId } } : undefined,
       poll: pollOptions
         ? {
             create: {
@@ -40,5 +43,10 @@ export async function createQuack(
         : undefined,
     },
   });
-  return { ...quack, mood: quack.mood ?? undefined };
+  return {
+    ...quack,
+    mood: quack.mood ?? undefined,
+    parentId: quack.parentId ?? undefined,
+    deletedAt: quack.deletedAt ?? undefined,
+  };
 }

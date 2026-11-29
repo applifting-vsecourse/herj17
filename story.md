@@ -94,21 +94,21 @@ Added by hand to the migration (Prisma can't express it):
 
 ```sql
 ALTER TABLE "quack" ADD CONSTRAINT "quack_deleted_has_no_content" CHECK (
-  ("deleted_at" IS NULL AND "text" IS NOT NULL)
-  OR ("deleted_at" IS NOT NULL AND "text" IS NULL AND "mood" IS NULL)
+  ("deletedAt" IS NULL AND "text" IS NOT NULL)
+  OR ("deletedAt" IS NOT NULL AND "text" IS NULL AND "mood" IS NULL)
 );
 ```
 
 ### The four questions
 
 1. **Is everything on screen a simple query?** Yes, all of it is one `findMany`:
-   - Feed: `quack WHERE parent_id IS NULL AND (deleted_at IS NULL OR EXISTS a reply WHERE deleted_at IS NULL)`, newest first.
+   - Feed: `quack WHERE "parentId" IS NULL AND ("deletedAt" IS NULL OR EXISTS a reply WHERE "deletedAt" IS NULL)`, newest first.
    - Replies under a quack: `include: { replies: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } } }` in that same query.
    - Reply count: the length of that list.
    - Mine and search: client-side filters over the feed, as today.
 2. **Is anything stored twice, and what keeps it current?** Nothing. The reply count is computed from rows, and author names are joined, not copied.
 3. **What happens to related rows when a quack is deleted?** The quack row stays, with `text` and `mood` set to NULL and `deletedAt` set, in one transaction with deleting its `poll`. The poll's options and votes go with it (existing cascades). Replies are untouched and still point at the tombstone.
-4. **Does the migration run on production with data?** Yes. It adds two nullable columns and an index, and drops `NOT NULL` on `text`. Every existing row has `deleted_at IS NULL` and a non-null `text`, so it already satisfies the new CHECK. No backfill is needed.
+4. **Does the migration run on production with data?** Yes. It adds two nullable columns and an index, and drops `NOT NULL` on `text`. Every existing row has `"deletedAt" IS NULL` and a non-null `text`, so it already satisfies the new CHECK. No backfill is needed.
 
 ---
 
