@@ -50,3 +50,151 @@ jobs:
 
       - name: Build frontend
         run: pnpm frontend build
+
+  # Backend over HTTP against a real Postgres: supertest drives the built app
+  # (see apps/backend/test/integration). Catches what mocked repositories
+  # can't, like "one like per person" holding when the same request comes twice.
+  test-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: quacker
+          POSTGRES_PASSWORD: quacker
+          POSTGRES_DB: quacker_test
+        # same host port as the local Docker Postgres, so .env.example works as is
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U quacker -d quacker_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Create env files
+        run: pnpm env:check
+
+      - name: Generate Prisma client
+        run: pnpm backend prisma:generate
+
+      # creates nothing new here (the service already made quacker_test), then
+      # migrates it, builds the backend and runs the suite against it
+      - name: Integration tests
+        run: pnpm backend test:int
+
+  # The whole stack in a browser: Postgres, the seeded backend and the
+  # frontend, driven by Playwright (apps/frontend/e2e). The backend e2e tests
+  # (apps/backend/test/*.e2e-spec.ts) need the same running app, so they run here too.
+  test-e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: quacker
+          POSTGRES_PASSWORD: quacker
+          POSTGRES_DB: quacker
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U quacker -d quacker"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Create env files
+        run: pnpm env:check
+
+      - name: Migrate and seed the database
+        run: |
+          pnpm backend prisma:generate
+          pnpm backend migrate
+          pnpm backend seed
+
+      - name: Install Playwright's Chromium
+        run: pnpm --filter frontend exec playwright install --with-deps chromium
+
+      - name: Start backend and frontend
+        run: |
+          pnpm backend build
+          (cd apps/backend && node --env-file=.env dist/main.js > ../../backend.log 2>&1 &)
+          (pnpm frontend dev > frontend.log 2>&1 &)
+          for url in http://localhost:4050/api/quacks http://localhost:3050; do
+            for _ in $(seq 1 60); do
+              curl -s -o /dev/null "$url" && break
+              sleep 1
+            done
+            curl -s -o /dev/null "$url" || { echo "::error::$url never came up"; cat backend.log frontend.log; exit 1; }
+          done
+
+      - name: Playwright
+        run: pnpm frontend e2e
+
+      - name: Backend e2e
+        run: pnpm backend test:e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            apps/frontend/playwright-report
+            apps/frontend/test-results
+            backend.log
+            frontend.log
+          retention-days: 7
+
+  # Flags a pull request that removes or rewrites lines in existing tests: a
+  # change must not be able to edit the check that judges it. Adding tests is
+  # fine. When this fails, the PR has to explain why each test changed. Not a
+  # required check on purpose: a human reads the explanation and decides.
+  test-changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Check for changed or removed test lines
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # numstat: added, removed, path. A rewritten line counts as removed.
+          changed=$(git diff --numstat "$BASE...$HEAD" -- \
+            '*.spec.ts' '*-spec.ts' '*.test.ts' '*.test.tsx' 'apps/frontend/e2e/' \
+            | awk '$2 != "0"')
+          if [ -n "$changed" ]; then
+            echo "::error::This PR removes or rewrites lines in existing tests. Explain each change in the PR."
+            echo "added removed file"
+            echo "$changed"
+            exit 1
+          fi
+          echo "Tests were only added to, never changed."

@@ -53,6 +53,16 @@ export class QuackResponseDto {
   @ApiPropertyOptional({ type: PollResponseDto })
   poll?: PollResponseDto;
 
+  @ApiPropertyOptional({
+    description: 'How many people like it; absent on a tombstone',
+  })
+  likes?: number;
+
+  @ApiPropertyOptional({
+    description: 'Whether the signed-in user likes it; absent on a tombstone',
+  })
+  likedByMe?: boolean;
+
   @ApiProperty({
     type: () => [QuackResponseDto],
     description: 'Replies, oldest first; always empty on a reply',
@@ -92,6 +102,8 @@ export class QuackResponseDto {
         username: quack.user.username,
       },
       poll: quack.poll ? PollResponseDto.fromDomain(quack.poll) : undefined,
+      likes: quack.likes,
+      likedByMe: quack.likedByMe,
       replies,
     };
   }

@@ -48,5 +48,8 @@ export async function createQuack(
     mood: quack.mood ?? undefined,
     parentId: quack.parentId ?? undefined,
     deletedAt: quack.deletedAt ?? undefined,
+    // a new quack has no likes yet
+    likes: 0,
+    likedByMe: false,
   };
 }

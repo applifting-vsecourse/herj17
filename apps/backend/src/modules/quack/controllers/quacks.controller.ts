@@ -36,6 +36,7 @@ import {
 } from '@nestjs/swagger';
 import { CreateQuackDto } from './dto/create-quack.dto';
 import { CreateReplyDto } from './dto/create-reply.dto';
+import { LikeResponseDto } from './dto/like.response.dto';
 import { PollResponseDto } from './dto/poll.response.dto';
 import { QuackResponseDto } from './dto/quack.response.dto';
 import { VoteDto } from './dto/vote.dto';
@@ -139,6 +140,54 @@ export class QuacksController {
       }
       if (error instanceof QuackNotOwnedError) {
         throw new ForbiddenException('You can only delete your own quacks');
+      }
+      throw error;
+    }
+  }
+
+  @Put(':quackId/like')
+  @ApiOperation({ summary: 'Like a quack or reply (liking twice counts once)' })
+  @ApiResponse({ status: 200, type: LikeResponseDto })
+  @ApiResponse({ status: 401, description: 'Not signed in' })
+  @ApiResponse({
+    status: 404,
+    description: 'Quack does not exist or was deleted',
+  })
+  async like(
+    @User() user: Identity,
+    @Param('quackId') quackId: string,
+  ): Promise<LikeResponseDto> {
+    try {
+      const summary = await this.quacksService.likeQuack(user, quackId);
+      return LikeResponseDto.fromDomain(summary);
+    } catch (error) {
+      if (error instanceof QuackNotFoundError) {
+        throw new NotFoundException('This quack no longer exists');
+      }
+      throw error;
+    }
+  }
+
+  @Delete(':quackId/like')
+  @ApiOperation({
+    summary: 'Take back your like (does nothing if you had not liked it)',
+  })
+  @ApiResponse({ status: 200, type: LikeResponseDto })
+  @ApiResponse({ status: 401, description: 'Not signed in' })
+  @ApiResponse({
+    status: 404,
+    description: 'Quack does not exist or was deleted',
+  })
+  async unlike(
+    @User() user: Identity,
+    @Param('quackId') quackId: string,
+  ): Promise<LikeResponseDto> {
+    try {
+      const summary = await this.quacksService.unlikeQuack(user, quackId);
+      return LikeResponseDto.fromDomain(summary);
+    } catch (error) {
+      if (error instanceof QuackNotFoundError) {
+        throw new NotFoundException('This quack no longer exists');
       }
       throw error;
     }

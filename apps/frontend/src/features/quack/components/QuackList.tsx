@@ -5,6 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 
 import type { Quack } from "@/features/quack/api/quackSchemas"
+import { LikeButton } from "@/features/quack/components/LikeButton"
 import { QuackItem, TombstoneItem } from "@/features/quack/components/QuackItem"
 import { ReplyThread } from "@/features/quack/components/ReplyThread"
 
@@ -86,6 +87,16 @@ export function QuackList({
             viewerId={viewerId}
             isModerator={isModerator}
             isForcedOpen={expandedThreadIds?.has(quack.id)}
+            // a tombstone can't be liked: its likes went with its content
+            leading={
+              quack.deleted ? undefined : (
+                <LikeButton
+                  quackId={quack.id}
+                  likes={quack.likes}
+                  likedByMe={quack.likedByMe}
+                />
+              )
+            }
           />
         )
         return quack.deleted ? (

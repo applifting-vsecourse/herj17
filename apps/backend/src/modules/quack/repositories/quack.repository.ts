@@ -4,6 +4,7 @@ import {
   Quack as PrismaQuack,
   User as PrismaUser,
 } from '@/generated/prisma/client';
+import { LikeSummary } from '@/modules/quack/domain/like';
 import { Poll } from '@/modules/quack/domain/poll';
 import { Quack, QuackMood } from '@/modules/quack/domain/quack';
 import { Injectable } from '@nestjs/common';
@@ -47,11 +48,25 @@ const mapPrismaPollToDomain = (poll: PrismaPoll): Poll => {
   };
 };
 
-type PrismaQuackWithRelations = PrismaQuack & {
-  user?: PrismaUser;
-  poll?: PrismaPoll | null;
-  replies?: (PrismaQuack & { user?: PrismaUser })[];
+// Loads the like count (COUNT(*) over like rows, so it can't drift) and the
+// viewer's own like, if any. See docs/adr/0002-likes.md
+const likesInclude = (viewerId: string) =>
+  ({
+    _count: { select: { likes: true } },
+    likes: { where: { userId: viewerId }, select: { userId: true } },
+  }) satisfies Prisma.QuackInclude;
+
+type PrismaLikes = {
+  _count?: { likes: number };
+  likes?: { userId: string }[];
 };
+
+type PrismaQuackWithRelations = PrismaQuack &
+  PrismaLikes & {
+    user?: PrismaUser;
+    poll?: PrismaPoll | null;
+    replies?: (PrismaQuack & PrismaLikes & { user?: PrismaUser })[];
+  };
 
 const mapPrismaQuackToDomain = (quack: PrismaQuackWithRelations): Quack => ({
   id: quack.id,
@@ -71,14 +86,17 @@ const mapPrismaQuackToDomain = (quack: PrismaQuackWithRelations): Quack => ({
     : undefined,
   poll: quack.poll ? mapPrismaPollToDomain(quack.poll) : undefined,
   replies: quack.replies?.map(mapPrismaQuackToDomain),
+  likes: quack._count?.likes ?? 0,
+  likedByMe: (quack.likes?.length ?? 0) > 0,
 });
 
 // Live replies only, oldest first: a deleted reply leaves the thread.
-const liveRepliesInclude = {
-  where: { deletedAt: null },
-  orderBy: { createdAt: 'asc' },
-  include: { user: true },
-} satisfies Prisma.Quack$repliesArgs;
+const liveRepliesInclude = (viewerId: string) =>
+  ({
+    where: { deletedAt: null },
+    orderBy: { createdAt: 'asc' },
+    include: { user: true, ...likesInclude(viewerId) },
+  }) satisfies Prisma.Quack$repliesArgs;
 
 /**
  * If you decide to choose a different ORM or database, you should only need to change the repository files methods implementation.
@@ -99,7 +117,8 @@ export class QuackRepository {
       include: {
         user: true,
         poll: { include: pollInclude(viewerId) },
-        replies: liveRepliesInclude,
+        replies: liveRepliesInclude(viewerId),
+        ...likesInclude(viewerId),
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -139,7 +158,8 @@ export class QuackRepository {
       include: {
         user: true,
         poll: { include: pollInclude(createQuackData.userId) },
-        replies: liveRepliesInclude,
+        replies: liveRepliesInclude(createQuackData.userId),
+        ...likesInclude(createQuackData.userId),
       },
     });
     return mapPrismaQuackToDomain(quack);
@@ -177,8 +197,42 @@ export class QuackRepository {
       if (count === 0) return false;
       // the poll is content too; its options and votes cascade after it
       await tx.poll.deleteMany({ where: { quackId: quack.id } });
+      // and so are its likes (docs/adr/0002-likes.md)
+      await tx.like.deleteMany({ where: { quackId: quack.id } });
       return true;
     });
+  }
+
+  // Records a like by this user (once, however often it is called) and
+  // returns the quack's like summary as this user sees it.
+  async like(like: { quackId: string; userId: string }): Promise<LikeSummary> {
+    // INSERT … ON CONFLICT DO NOTHING on the (quackId, userId) primary key:
+    // concurrent or repeated likes by one person leave exactly one row.
+    await this.prisma.like.createMany({ data: [like], skipDuplicates: true });
+    return this.getLikeSummary(like);
+  }
+
+  // Removes this user's like if there is one, and returns the like summary.
+  async unlike(like: {
+    quackId: string;
+    userId: string;
+  }): Promise<LikeSummary> {
+    await this.prisma.like.deleteMany({ where: like });
+    return this.getLikeSummary(like);
+  }
+
+  private async getLikeSummary({
+    quackId,
+    userId,
+  }: {
+    quackId: string;
+    userId: string;
+  }): Promise<LikeSummary> {
+    const [likes, mine] = await Promise.all([
+      this.prisma.like.count({ where: { quackId } }),
+      this.prisma.like.count({ where: { quackId, userId } }),
+    ]);
+    return { likes, likedByMe: mine > 0 };
   }
 
   async getPollOptionIds(

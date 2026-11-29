@@ -23,6 +23,8 @@ const aQuack = (overrides: Partial<Quack> = {}): Quack => ({
   createdAt: new Date('2026-01-01T12:00:00Z'),
   updatedAt: new Date('2026-01-01T12:00:00Z'),
   user: { id: 'u1', name: 'Caffeinated Duck', username: 'CaffeinatedDuck' },
+  likes: 0,
+  likedByMe: false,
   ...overrides,
 });
 
@@ -222,6 +224,67 @@ describe('QuacksService', () => {
         service.replyToQuack(user, 'q1', { text: 'hi' }),
       ).rejects.toBeInstanceOf(QuackNotFoundError);
       expect(repository.createQuack).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('likes', () => {
+    it('records a like by the signed-in user', async () => {
+      const repository = mock<QuackRepository>();
+      repository.getQuackAuthorId.mockResolvedValue('someone-else');
+      repository.like.mockResolvedValue({ likes: 3, likedByMe: true });
+
+      const service = new QuacksService(repository);
+
+      await expect(service.likeQuack(user, 'q1')).resolves.toEqual({
+        likes: 3,
+        likedByMe: true,
+      });
+      // the liker comes from the session
+      expect(repository.like).toHaveBeenCalledWith({
+        quackId: 'q1',
+        userId: 'u1',
+      });
+    });
+
+    it("removes the signed-in user's like", async () => {
+      const repository = mock<QuackRepository>();
+      repository.getQuackAuthorId.mockResolvedValue('someone-else');
+      repository.unlike.mockResolvedValue({ likes: 2, likedByMe: false });
+
+      const service = new QuacksService(repository);
+
+      await expect(service.unlikeQuack(user, 'q1')).resolves.toEqual({
+        likes: 2,
+        likedByMe: false,
+      });
+      expect(repository.unlike).toHaveBeenCalledWith({
+        quackId: 'q1',
+        userId: 'u1',
+      });
+    });
+
+    it('refuses to like a missing or deleted quack', async () => {
+      const repository = mock<QuackRepository>();
+      repository.getQuackAuthorId.mockResolvedValue(null);
+
+      const service = new QuacksService(repository);
+
+      await expect(service.likeQuack(user, 'q1')).rejects.toBeInstanceOf(
+        QuackNotFoundError,
+      );
+      expect(repository.like).not.toHaveBeenCalled();
+    });
+
+    it('refuses to unlike a missing or deleted quack', async () => {
+      const repository = mock<QuackRepository>();
+      repository.getQuackAuthorId.mockResolvedValue(null);
+
+      const service = new QuacksService(repository);
+
+      await expect(service.unlikeQuack(user, 'q1')).rejects.toBeInstanceOf(
+        QuackNotFoundError,
+      );
+      expect(repository.unlike).not.toHaveBeenCalled();
     });
   });
 

@@ -1,3 +1,4 @@
+import { LikeSummary } from '@/modules/quack/domain/like';
 import {
   Poll,
   PollNotFoundError,
@@ -67,6 +68,25 @@ export class QuacksService {
     });
     // deleted by a concurrent request in the meantime
     if (!deleted) throw new QuackNotFoundError(quackId);
+  }
+
+  // Liking twice counts once: the like's primary key sees to that.
+  async likeQuack(user: Identity, quackId: string): Promise<LikeSummary> {
+    await this.assertLive(quackId);
+    // the liker is taken from the session, never from the request body
+    return this.quackRepository.like({ quackId, userId: user.id });
+  }
+
+  // Unliking something you never liked changes nothing.
+  async unlikeQuack(user: Identity, quackId: string): Promise<LikeSummary> {
+    await this.assertLive(quackId);
+    return this.quackRepository.unlike({ quackId, userId: user.id });
+  }
+
+  // a tombstone can't be liked: its likes went with its content
+  private async assertLive(quackId: string): Promise<void> {
+    const authorId = await this.quackRepository.getQuackAuthorId(quackId);
+    if (!authorId) throw new QuackNotFoundError(quackId);
   }
 
   async vote(user: Identity, quackId: string, optionId: string): Promise<Poll> {

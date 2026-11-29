@@ -17,6 +17,8 @@ const quack: LiveQuack = {
   userId: "u1",
   createdAt: new Date("2026-01-01T12:00:00Z"),
   user: { id: "u1", name: "Caffeinated Duck", username: "CaffeinatedDuck" },
+  likes: 0,
+  likedByMe: false,
   replies: [],
 }
 

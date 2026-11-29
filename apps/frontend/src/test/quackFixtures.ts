@@ -9,6 +9,8 @@ export const aQuack = (overrides: Partial<LiveQuack> = {}): LiveQuack => ({
   userId: "u1",
   createdAt: new Date("2026-01-01T12:00:00Z"),
   user: { id: "u1", name: "Caffeinated Duck", username: "CaffeinatedDuck" },
+  likes: 0,
+  likedByMe: false,
   replies: [],
   ...overrides,
 })
@@ -20,6 +22,8 @@ export const aReply = (overrides: Partial<Reply> = {}): Reply => ({
   userId: "u2",
   createdAt: new Date("2026-01-01T13:00:00Z"),
   user: { id: "u2", name: "Deep Duck", username: "DeepDuck" },
+  likes: 0,
+  likedByMe: false,
   ...overrides,
 })
 
